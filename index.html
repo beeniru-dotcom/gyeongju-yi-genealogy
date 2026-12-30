@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>조선과환보 경주이씨 통합 계보도 · 전통 보첩 (문과·무과·음사 완결판)</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div id="app">
+    <header>
+      <div class="brand">
+        <h1>『조선과환보』 경주이씨 3편 통합 계보도</h1>
+        <span class="stat-pill" id="statPill">데이터 불러오는 중...</span>
+      </div>
+      <div class="controls">
+        <select id="branchSelect" title="대계보·분파 필터">
+          <option value="all">전체 통합 대계보 (문·무·음 전원)</option>
+          <option value="root_main">시조 이알평 대계보 전체</option>
+          <option value="branch_injeong">상계 + 평리공 인정(仁挺)계 (무과 석·돈, 문과 사영 합류)</option>
+          <option value="branch_jin">상계 + 문정공 진(瑱)·익재 제현계 (문과 윤인·시발 합류)</option>
+          <option value="branch_segi">상계 + 문희공 세기(世基)·백사계 (문과 몽량·항복 합류)</option>
+          <option value="branch_indep">담(擔)계 및 독립 문·무과 계파 (무과 수일·우, 문과 정암 등)</option>
+        </select>
+        <select id="sourceSelect" title="출신 강조 필터">
+          <option value="all">출신: 전체 표시</option>
+          <option value="bridge">교차 가교(문·음 / 무·음 33명) 강조</option>
+          <option value="mun">문과 급제자 강조</option>
+          <option value="mu">무과 급제자 강조</option>
+          <option value="eum">음사 수록자 강조</option>
+          <option value="tier1">1등급(정승·시중·대제학·문형) 강조</option>
+        </select>
+        <div class="search-wrap">
+          <input id="searchInput" type="text" placeholder="한자·한글·관직·아호·수록면 검색..." autocomplete="off" />
+          <div id="searchResults"></div>
+        </div>
+        <button id="btnExpandCore" title="주요 계보 중심으로 접기">핵심 보기</button>
+        <button id="btnExpandAll" title="현재 선택 분파 전체 펼치기">전체 펼치기</button>
+        <button id="btnFit" title="화면에 맞추기">화면 맞춤</button>
+        <button id="btnModeBochop" class="bochop-btn" title="전통 세로 족보(A4/PDF 인쇄) 모드로 전환">전통 족보(인쇄)</button>
+        <button id="btnExportSvg" class="primary">SVG 저장</button>
+        <button id="btnExportJson">JSON 저장</button>
+        <button id="btnToggleInsp">상세 패널</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <!-- 데이터 로딩 / 로컬 file:// 폴백 오버레이 -->
+      <div id="statusOverlay" class="status-overlay">
+        <div class="status-card" id="statusCard">
+          <h3 id="statusTitle">계보 데이터를 불러오는 중입니다...</h3>
+          <p id="statusMsg"><code>./data.json</code> 파일을 읽고 있습니다.</p>
+          <div id="fallbackBox" style="display:none; margin-top:12px;">
+            <label class="file-btn">
+              data.json 파일 직접 선택
+              <input type="file" id="localJsonInput" accept=".json" hidden />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- 인터랙티브 계보 그래프 영역 -->
+      <div id="canvasWrap">
+        <div class="zoom-bar">
+          <button id="btnZoomIn" title="확대">+</button>
+          <button id="btnZoomOut" title="축소">−</button>
+          <button id="btnZoomReset" title="100%">100%</button>
+        </div>
+        <svg id="treeSvg" xmlns="http://www.w3.org/2000/svg">
+          <g id="viewport">
+            <g id="linksLayer"></g>
+            <g id="nodesLayer"></g>
+          </g>
+        </svg>
+        <div class="legend">
+          <span class="lg-item"><span class="lg-dot lg-circle"></span>문과</span>
+          <span class="lg-item"><span class="lg-dot lg-diamond"></span>무과</span>
+          <span class="lg-item"><span class="lg-dot lg-square"></span>음사</span>
+          <span class="lg-item"><span class="lg-dot lg-bridge"></span>교차 가교(見文·見武)</span>
+          <span class="lg-item"><span class="lg-dot lg-tier1"></span>1등급(정승·시중·문형)</span>
+          <span class="lg-item" style="color:#666">｜ 실선: 직계 · 점선: 방계/형제 · 클릭: 경로추적 · +N: 펼치기</span>
+        </div>
+      </div>
+
+      <!-- 전통 세로 족보(보첩) + 미연결 부록 A4/PDF 인쇄 영역 -->
+      <div id="bochopWrap">
+        <div class="bochop-toolbar">
+          <b>전통 횡간 보첩(세로쓰기)</b>
+          <label>세대 단수:
+            <select id="bochopTiers">
+              <option value="5" selected>5단 횡간 (A4 권장)</option>
+              <option value="6">6단 횡간 (압축)</option>
+            </select>
+          </label>
+          <label>용지 방향:
+            <select id="bochopOrient">
+              <option value="portrait" selected>A4 세로 (폭 12칸)</option>
+              <option value="landscape">A4 가로 (폭 18칸)</option>
+            </select>
+          </label>
+          <label><input type="checkbox" id="bochopHangul" checked /> 한글 독음 병기</label>
+          <label><input type="checkbox" id="bochopRole" checked /> 관직·아호 표기</label>
+          <label><input type="checkbox" id="bochopAppendix" checked /> 미연결 부록(40건) 첨부</label>
+          <span id="bochopSummary" style="color:#666;margin-left:auto;"></span>
+          <button id="btnPrintBochop" class="primary">A4 인쇄 / PDF 저장</button>
+          <button id="btnBackToTree">그래프 보기로 돌아가기</button>
+        </div>
+        <div class="bochop-pages" id="bochopPages"></div>
+      </div>
+
+      <!-- 우측 상세 고증 패널 -->
+      <aside id="inspector">
+        <div class="insp-head">
+          <h2>인물 상세 고증</h2>
+          <button id="btnCloseInsp" style="padding:2px 7px;font-size:11px;">닫기</button>
+        </div>
+        <div class="insp-body" id="inspBody">
+          <p style="color:var(--muted);margin-top:4px;">
+            노드를 클릭하면 <b>시조까지의 직계 선조 경로</b>와 <b>직결 친족 목록</b>, 수록 면수, 생몰년, XML 원문 교정 주석이 표시됩니다.
+          </p>
+          <div class="meta-grid">
+            <div class="meta-k">문과편</div><div>ARC_B9D^24_001_0012 (40a~42a)</div>
+            <div class="meta-k">무과편</div><div>ARC_B9D^24_001_0013 (42a)</div>
+            <div class="meta-k">음사편</div><div>ARC_B9D^24_001_0014 (42a~48b)</div>
+            <div class="meta-k">미연결 부록</div><div>문과편 미연결 39건 + 신출 이미지 한자 1건</div>
+            <div class="meta-k">조작법</div><div>드래그 이동 · 휠 확대/축소 · (+N) 접기/펼치기 · 전통 족보(인쇄)</div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+  <div id="tooltip"></div>
+</body>
+</html>
